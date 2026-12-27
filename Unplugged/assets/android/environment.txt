@@ -1,0 +1,8 @@
+# Read by Rock Band Replugged on Android at startup (NAME=value lines).
+# A file of this name in the data folder can change them.
+# Lighter for a phone's graphics chip, as on the Switch:
+UNPLUGGED_ANTIALIASING=off
+UNPLUGGED_ANISOTROPY=4
+# A report of slow moments in the log:
+UNPLUGGED_PERF=log
+UNPLUGGED_TRACE_STALLS=1

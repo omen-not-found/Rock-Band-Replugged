@@ -1,0 +1,11 @@
+# Tools and builds beside the code (docs/BUILDING.md)
+/deps/
+/thirdparty/
+/*-out/
+/*-kit-build/
+/switch-kit-empty/
+/release/
+__pycache__/
+*.pack
+*.iso
+EBOOT.BIN

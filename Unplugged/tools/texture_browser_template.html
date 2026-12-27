@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texture Browser</title>
+<style>
+  :root {
+    --bg: #15161a; --panel: #1f2127; --line: #31343c; --text: #e8e8ea; --muted: #9a9ca5;
+    --accent: #f2c230; --bad: #ff6b5b; --ok: #59c27a; --tile: #2a2c33;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button, select, input[type=search] { background: #2b2e36; color: var(--text); border: 1px solid var(--line);
+           border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  input[type=search] { cursor: text; width: 170px; }
+  button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+  .count { color: var(--muted); }
+  main { padding: 14px 16px 120px; display: grid; gap: 12px;
+         grid-template-columns: repeat(auto-fill, minmax(calc(var(--t) * 2 + 34px), 1fr)); --t: 150px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .card.marked { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad) inset; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .img { height: var(--t); border-radius: 4px; display: flex; align-items: center; justify-content: center;
+         overflow: hidden; cursor: zoom-in; position: relative; }
+  .bg-dark .img { background: #000; }
+  .bg-grey .img { background: #777; }
+  .bg-check .img { background: repeating-conic-gradient(#555 0 25%, #3a3a3a 0 50%) 0 0 / 16px 16px; }
+  .img img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+  .img.orig img { image-rendering: pixelated; }
+  .img .lbl { position: absolute; left: 4px; top: 3px; font-size: 10px; background: #000a; padding: 0 4px; border-radius: 3px; }
+  .none { color: var(--bad); font-size: 12px; text-align: center; padding: 6px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 6px; font-size: 12px; color: var(--muted); }
+  .tag { font-size: 11px; padding: 0 6px; border-radius: 10px; border: 1px solid var(--line); }
+  .tag.song { color: var(--accent); border-color: #6b5a1c; }
+  .mark { padding: 3px 8px; font-size: 12px; }
+  .card.marked .mark { background: var(--bad); color: #111; border-color: var(--bad); }
+  .note { width: 100%; margin-top: 6px; background: #17181c; color: var(--text); border: 1px solid var(--line);
+          border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; display: none; }
+  .card.marked .note { display: block; }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line);
+           padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 5; }
+  footer .msg { color: var(--ok); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+           width: min(96vw, 1400px); max-height: 94vh; }
+  dialog::backdrop { background: #000c; }
+  dialog .pair { gap: 10px; }
+  dialog .img { height: min(74vh, 640px); cursor: default; }
+  dialog .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
+  @media (max-width: 600px) { main { --t: 110px; } input[type=search] { width: 120px; } }
+</style>
+</head>
+<body class="bg-check">
+<header>
+  <h1>Texture browser</h1>
+  <div class="group" id="show">
+    <button data-f="song" class="on">Song + pause</button>
+    <button data-f="all">All dumped</button>
+  </div>
+  <div class="group" id="hdf">
+    <button data-h="any" class="on">Any</button>
+    <button data-h="hd">Has HD</button>
+    <button data-h="nohd">No HD</button>
+    <button data-h="marked">Marked</button>
+  </div>
+  <div class="group">
+    <select id="cat"><option value="">Every kind</option></select>
+    <input id="q" type="search" placeholder="Key or #number">
+  </div>
+  <div class="group">
+    <span class="count">Size</span><input id="size" type="range" min="80" max="320" value="150">
+    <select id="bg"><option value="bg-check">Checker</option><option value="bg-dark">Black</option><option value="bg-grey">Grey</option></select>
+  </div>
+  <span class="count" id="count"></span>
+</header>
+<main id="grid"></main>
+<footer>
+  <strong id="nmarked">0 marked</strong>
+  <button id="copy">Copy list for Claude</button>
+  <button id="clear">Clear marks</button>
+  <span class="msg" id="msg"></span>
+  <span class="count">Click an image to compare large. Mark the ones that still look low-res, add a note if useful, then copy the list into the chat.</span>
+</footer>
+<dialog id="dlg">
+  <div class="top"><strong id="dtitle"></strong><div class="group"><button id="dmark">Mark</button><button id="dclose">Close</button></div></div>
+  <div class="pair" id="dpair"></div>
+</dialog>
+<script>
+const DATA = /*DATA*/[];
+const KEY = 'unplugged-texture-marks';
+let marks = {};
+try { marks = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { marks = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) {} };
+const state = { f: 'song', h: 'any', cat: '', q: '' };
+const $ = s => document.querySelector(s);
+const grid = $('#grid');
+
+const cats = [...new Set(DATA.map(d => d.c))].sort();
+for (const c of cats) $('#cat').insertAdjacentHTML('beforeend', `<option>${c}</option>`);
+
+function label(d) { return (d.n != null ? '#' + d.n + ' ' : '') + d.w + '×' + d.h; }
+function pairHTML(d) {
+  const o = `<div class="img orig"><span class="lbl">PSP ${d.w}×${d.h}</span><img loading="lazy" src="${d.o}" alt=""></div>`;
+  const h = d.hd ? `<div class="img"><span class="lbl">HD ${d.hw}×${d.hh}</span><img loading="lazy" src="${d.hd}" alt=""></div>`
+                 : `<div class="img"><div class="none">No HD version</div></div>`;
+  return o + h;
+}
+function visible() {
+  const q = state.q.trim().toLowerCase().replace(/^#/, '');
+  return DATA.filter(d => (state.f === 'all' || d.s)
+    && (state.h === 'any' || (state.h === 'hd' && d.hd) || (state.h === 'nohd' && !d.hd) || (state.h === 'marked' && marks[d.k]))
+    && (!state.cat || d.c === state.cat)
+    && (!q || d.k.includes(q) || String(d.n) === q));
+}
+function render() {
+  const list = visible();
+  $('#count').textContent = list.length + ' shown';
+  grid.innerHTML = list.map(d => `
+    <div class="card${marks[d.k] ? ' marked' : ''}" data-k="${d.k}">
+      <div class="pair">${pairHTML(d)}</div>
+      <div class="meta"><span>${label(d)} · ${d.c}</span>${d.s ? '<span class="tag song">in song</span>' : ''}
+        <button class="mark">${marks[d.k] ? 'Marked' : 'Mark'}</button></div>
+      <input class="note" placeholder="Note (where you saw it, what's wrong)" value="${(marks[d.k] && marks[d.k].note || '').replace(/"/g, '&quot;')}">
+    </div>`).join('');
+  updateCount();
+}
+function updateCount() { const n = Object.keys(marks).length; $('#nmarked').textContent = n + ' marked'; }
+function toggle(k) {
+  if (marks[k]) delete marks[k]; else marks[k] = { note: '' };
+  save();
+}
+grid.addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const k = card.dataset.k;
+  if (e.target.closest('.mark')) {
+    toggle(k); card.classList.toggle('marked', !!marks[k]);
+    e.target.textContent = marks[k] ? 'Marked' : 'Mark'; updateCount();
+    if (marks[k]) card.querySelector('.note').focus();
+  } else if (e.target.closest('.img')) open(k);
+});
+grid.addEventListener('input', e => {
+  if (!e.target.classList.contains('note')) return;
+  const k = e.target.closest('.card').dataset.k;
+  if (marks[k]) { marks[k].note = e.target.value; save(); }
+});
+let current = null;
+function open(k) {
+  const d = DATA.find(x => x.k === k); current = k;
+  $('#dtitle').textContent = label(d) + ' · ' + d.c + ' · ' + d.k;
+  $('#dpair').innerHTML = pairHTML(d);
+  $('#dmark').textContent = marks[k] ? 'Unmark' : 'Mark';
+  $('#dlg').showModal();
+}
+$('#dclose').onclick = () => $('#dlg').close();
+$('#dlg').addEventListener('click', e => { if (e.target === $('#dlg')) $('#dlg').close(); });
+$('#dmark').onclick = () => { toggle(current); $('#dlg').close(); render(); };
+document.querySelectorAll('#show button').forEach(b => b.onclick = () => {
+  state.f = b.dataset.f; document.querySelectorAll('#show button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+document.querySelectorAll('#hdf button').forEach(b => b.onclick = () => {
+  state.h = b.dataset.h; document.querySelectorAll('#hdf button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+$('#cat').onchange = e => { state.cat = e.target.value; render(); };
+$('#q').oninput = e => { state.q = e.target.value; render(); };
+$('#size').oninput = e => grid.style.setProperty('--t', e.target.value + 'px');
+$('#bg').onchange = e => { document.body.className = e.target.value; };
+$('#copy').onclick = async () => {
+  const lines = Object.entries(marks).map(([k, m]) => {
+    const d = DATA.find(x => x.k === k);
+    return `${k} ${d ? label(d) : ''}${m.note ? ' - ' + m.note : ''}`;
+  });
+  const text = 'Textures to fix:\n' + lines.join('\n');
+  try { await navigator.clipboard.writeText(text); $('#msg').textContent = 'Copied ' + lines.length + ' - paste it in the chat'; }
+  catch (e) { prompt('Copy this:', text); }
+};
+$('#clear').onclick = () => { if (confirm('Clear all marks?')) { marks = {}; save(); render(); } };
+render();
+</script>
+</body>
+</html>

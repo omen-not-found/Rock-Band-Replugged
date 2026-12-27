@@ -1,0 +1,2 @@
+// The program's icon on Windows (tools\make_icon.ps1 draws it).
+1 ICON "unplugged.ico"

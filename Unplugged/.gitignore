@@ -1,0 +1,26 @@
+# Only the port's own source is kept here. Everything else in this folder
+# is the game (disc, executable, generated code, texture dumps), run output
+# (logs, captures) or art work in progress, and is never committed.
+/*
+!/.gitignore
+!/CMakeLists.txt
+!/README.md
+!/LICENSE
+!/THIRD_PARTY.md
+!/docs/
+/docs/*
+!/docs/images/
+!/docs/BUILDING.md
+!/host/
+!/tools/
+!/assets/
+
+# Inside those folders, still nothing generated or machine-specific.
+__pycache__/
+*.pyc
+*.log
+# Starts test runs with this machine's own folders.
+/tools/relrun.ps1
+# The art beside the program, partly made from the game's own: copied from a
+# release's ui folder when a Switch kit is made.
+/assets/switch_kit/**/ui/

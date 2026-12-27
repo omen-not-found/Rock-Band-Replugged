@@ -1,0 +1,13 @@
+# Read by Rock Band Replugged on the Switch at startup (NAME=value lines).
+# A file of this name in sdmc:/switch/Rockband_Replugged can change them.
+# The console's speeds while the game runs, in MHz; put back when it ends.
+SWITCH_GPU_MHZ=460
+SWITCH_CPU_MHZ=1785
+SWITCH_RAM_MHZ=1600
+UNPLUGGED_ANTIALIASING=off
+SWITCH_NO_DEPTH_COMPRESSION=1
+# After a crash, the next start leaves out one feature at a time.
+SWITCH_SAFE_START=1
+# For a report of slow moments in log.txt, take the # away from these:
+#UNPLUGGED_PERF=log
+#UNPLUGGED_TRACE_STALLS=1
