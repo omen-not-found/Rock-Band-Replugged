@@ -139,6 +139,7 @@ static_assert(sizeof(PushConstants) == 128u, "PushConstants must fit the guarant
 constexpr float kPushFog = 1.0f;
 constexpr float kPushLighting = 2.0f;
 constexpr float kPushQuadRect = 4.0f;
+constexpr float kPushVertexClamps = 8.0f;  // with texture_params.x +32: see ClampMix
 
 struct GpuVertex {
     float x{}, y{}, z{}, w{1.0f};
@@ -397,9 +398,12 @@ std::int32_t fragment_variant(const std::array<float, 4> &texture_params, float 
     const int function = flags != 0 ? static_cast<int>(texture_params[1] + 0.5f) : 0;
     const int alpha = static_cast<int>(texture_params[3] + 0.5f);
     const int shading = static_cast<int>(enables + 0.5f) & 3;
-    if (flags > 31 || ((flags & 6) != 0) != ((flags & 16) != 0) || (function != 0 && function < 3)) return -1;
+    if (flags > 63 || (flags > 31 && flags != 55) || ((flags & 6) != 0) != ((flags & 16) != 0) ||
+        (function != 0 && function < 3))
+        return -1;
     if (alpha_test && alpha != 6 && alpha != 7) return -1;
-    return flags | (function != 0 ? 3 : 0) << 5 | shading << 7 | (alpha_test && alpha == 7 ? 512 : 0);
+    return (flags & 31) | (function != 0 ? 3 : 0) << 5 | shading << 7 | (alpha_test && alpha == 7 ? 512 : 0) |
+           (flags > 31 ? 1024 : 0);
 }
 
 // GU_FIX takes its factor from a colour register rather than from the source or
@@ -1800,9 +1804,25 @@ struct VulkanRenderer::Impl {
         bool inside_checked{};    // the clamps depend on the coordinates (texture_axes_inside())
         bool wrap_s{}, wrap_t{};  // clamped by the state alone
         bool clamp_s{}, clamp_t{};
+        bool vertex_clamps{};     // each vertex carries them (ClampMix)
+        bool lit{};
         Target *target{};
     };
     SameState same_state_draw{};
+    // Textures whose draws change nothing but the axes clamped by
+    // texture_axes_inside(), one draw to the next: a mesh in small pieces, some
+    // within the texture and some repeating it, was thousands of groups. From
+    // the first such change on, the texture's draws carry their clamps in their
+    // vertices' unused w (bit 0: u, bit 1: v), which leaves the state the same
+    // and samples the same texels. A slot another texture takes only costs a
+    // group. <prefix>_NO_VERTEX_CLAMPS keeps the clamps in the state.
+    struct ClampMix {
+        std::array<std::uint32_t, 1024> textures{};
+        [[nodiscard]] static std::size_t slot(std::uint32_t address) { return ((address >> 4u) * 2654435761u) >> 22u; }
+        [[nodiscard]] bool has(std::uint32_t address) const { return textures[slot(address)] == address; }
+        void add(std::uint32_t address) { textures[slot(address)] = address; }
+    };
+    ClampMix clamp_mix{};
     std::uint64_t same_state_checked{}, same_state_wrong{};
     std::array<float, 16> watched_transform{};  // of the draws of watched_version
     std::uint64_t watched_version{};
@@ -7716,6 +7736,9 @@ bool VulkanRenderer::Impl::watch_small_draw(const DrawCall &call, bool use_mater
     // (GameProfile::menu_shown), which the left stick as arrows needs.
     static const auto shift_draw = portablekit::game().shift_draw;
     small_draw_shift = 0.0f;
+    static const bool lit_too =
+        !portablekit::game().interface_is_unlit || portablekit::env("WATCH_LIT_DRAWS") != nullptr;
+    if (!lit_too && call.lighting_enabled && !call.through) return false;
     const PointerMenus *menus = pointer_menus_on();
     if (menus != nullptr && menus->draw == nullptr) menus = nullptr;
     if ((menus != nullptr || hide_draw != nullptr || shift_draw != nullptr) && call.raw_vertices == nullptr && call.texture.enabled && !call.clear_mode && count != 0u &&
@@ -7776,12 +7799,17 @@ bool VulkanRenderer::Impl::append_same_state(const DrawCall &call, bool only_che
         call.primitive != PrimitiveType::TriangleFan)
         return false;
     // Unlit textured quads are drawn with a rectangle of their own (submit()).
-    if (count == 4u && call.texture.enabled && call.primitive != PrimitiveType::Triangles) return false;
+    if (count == 4u && !same_state_draw.lit && call.texture.enabled && call.primitive != PrimitiveType::Triangles)
+        return false;
     triangle_indices(call.primitive, count, call.indices, vertex_count, direct_indices);
     if (direct_indices.empty() || vertex_count > 2u * direct_indices.size() + 32u) return false;
+    float vertex_w = 1.0f;
     if (same_state_draw.inside_checked) {
         const unsigned inside = texture_axes_inside(call, &call.vertices, nullptr);
-        if ((same_state_draw.wrap_s || (inside & 1u) != 0u) != same_state_draw.clamp_s ||
+        if (same_state_draw.vertex_clamps)
+            vertex_w = (same_state_draw.wrap_s || (inside & 1u) != 0u ? 1.0f : 0.0f) +
+                       (same_state_draw.wrap_t || (inside & 2u) != 0u ? 2.0f : 0.0f);
+        else if ((same_state_draw.wrap_s || (inside & 1u) != 0u) != same_state_draw.clamp_s ||
             (same_state_draw.wrap_t || (inside & 2u) != 0u) != same_state_draw.clamp_t)
             return false;
     }
@@ -7798,6 +7826,7 @@ bool VulkanRenderer::Impl::append_same_state(const DrawCall &call, bool only_che
         converted.x = vertex.position[0];
         converted.y = vertex.position[1];
         converted.z = vertex.position[2];
+        converted.w = vertex_w;
         converted.u = vertex.texcoord[0] + small_draw_shift;
         converted.v = vertex.texcoord[1];
         converted.color = same_state_draw.material_color ? call.material_color : vertex.color;
@@ -8713,10 +8742,24 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
         clamp_s = clamp_s || (inside & 1u) != 0u;
         clamp_t = clamp_t || (inside & 2u) != 0u;
     }
+    // Mixed with draws clamped otherwise: see ClampMix.
+    static const bool no_vertex_clamps = portablekit::env("NO_VERTEX_CLAMPS") != nullptr;
+    const bool may_mix = inside_checked && !no_vertex_clamps && !no_mip_edge_clamp && merge && direct && !raw &&
+                         !impl.interpolating && framebuffer_source.target == nullptr;
+    const bool vertex_clamps = may_mix && impl.clamp_mix.has(call.texture.address);
+    if (vertex_clamps) {
+        const float w = (clamp_s ? 1.0f : 0.0f) + (clamp_t ? 2.0f : 0.0f);
+        auto *out = static_cast<std::uint8_t *>(impl.vertex_mapped) + vertex_start + offsetof(GpuVertex, w);
+        for (std::size_t i = 0; i < vertex_total; ++i, out += sizeof(GpuVertex)) std::memcpy(out, &w, sizeof(w));
+        push.viewport[3] += kPushVertexClamps;
+        clamp_s = clamp_t = true;
+    }
     const float wrap_flags = no_texture_clamp ? 0.0f
                                               : (clamp_s ? 2.0f : 0.0f) + (clamp_t ? 4.0f : 0.0f) +
                                                     ((clamp_s || clamp_t) && !no_mip_edge_clamp ? 16.0f : 0.0f);
-    push.texture_params = {call.texture.enabled ? 1.0f + wrap_flags + (quad_rect_used ? 8.0f : 0.0f) : 0.0f,
+    push.texture_params = {call.texture.enabled ? 1.0f + wrap_flags + (quad_rect_used ? 8.0f : 0.0f) +
+                                                      (vertex_clamps ? 32.0f : 0.0f)
+                                                : 0.0f,
                            static_cast<float>(call.texture.function),
                            static_cast<float>(call.alpha_test.enabled ? call.alpha_test.reference : 0u),
                            static_cast<float>(call.alpha_test.enabled ? call.alpha_test.function : 0u)};
@@ -8947,13 +8990,20 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
             }
             if (expect_join) {
                 ++impl.same_state_checked;
-                const bool wrong = !join && state.lighting == impl.recorded.lighting;
+                // (Nor is one whose texture has just joined ClampMix.)
+                const bool wrong = !join && state.lighting == impl.recorded.lighting &&
+                                   state.push.viewport == impl.recorded.push.viewport;
                 if (wrong) ++impl.same_state_wrong;
                 if (impl.same_state_checked % 100000u == 0u || (wrong && impl.same_state_wrong <= 20u))
                     std::cout << "[same-state] " << impl.same_state_checked << " draws checked, "
                               << impl.same_state_wrong << " wrong" << std::endl;
             }
             if (!join) {
+                if (may_mix && !vertex_clamps && group.open && impl.state_known &&
+                    state.texture == impl.recorded.texture && state.lighting == impl.recorded.lighting &&
+                    push.texture_params[0] != impl.recorded.push.texture_params[0] &&
+                    push.transform == impl.recorded.push.transform)
+                    impl.clamp_mix.add(call.texture.address);
                 impl.flush_group();
                 impl.record_state(state);
                 // Metal wants index buffer offsets on 4 bytes.
@@ -8979,7 +9029,7 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
                 (!call.texture.enabled ||
                  (!call.host_image && !impl.inside_render_target(call.texture.address))))
                 impl.same_state_draw = {call.state_version, use_material_color, inside_checked, wrap_s, wrap_t,
-                                        clamp_s, clamp_t, &impl.targets.at(call.target.color_address)};
+                                        clamp_s, clamp_t, vertex_clamps, lit, &impl.targets.at(call.target.color_address)};
         }
         impl.vertex_offset = draw_end;
         ++impl.draws;

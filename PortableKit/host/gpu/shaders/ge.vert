@@ -169,7 +169,7 @@ layout(location = 4) flat out vec4 frag_uv_rect;
 
 layout(push_constant) uniform Push {
     mat4 transform;      // WVP, or identity for through vertices
-    vec4 viewport;       // xy: target size in PSP pixels, z: through, w: 1 fog + 2 lighting + 4 quad rect
+    vec4 viewport;       // xy: target size in PSP pixels, z: through, w: 1 fog + 2 lighting + 4 quad rect + 8 clamped axes in in_position.w
     vec4 texture_params; // x: texture enabled (+2 clamp u, +4 clamp v), y: texture function, z: alpha ref, w: alpha func
     vec4 uv_transform;   // xy: scale, zw: offset
     vec4 view_z;         // row of view * world that gives view-space z
@@ -290,6 +290,13 @@ void main() {
             vec2 a = in_normal.xy * push.uv_transform.xy + push.uv_transform.zw;
             vec2 b = vec2(in_normal.z, in_position.w) * push.uv_transform.xy + push.uv_transform.zw;
             frag_uv_rect = vec4(min(a, b), max(a, b));
+        }
+        if ((enables & 8) != 0) {
+            // Bit 0: u is clamped to the texture, bit 1: v (ClampMix in
+            // vulkan_renderer.cpp).
+            int axes = int(in_position.w + 0.5);
+            vec2 far = vec2((axes & 1) != 0 ? 0.0 : 1e30, (axes & 2) != 0 ? 0.0 : 1e30);
+            frag_uv_rect = vec4(-far, vec2(1.0) + far);
         }
         // Fog runs linearly from 1 (clear) to 0 (fogged) with view-space z,
         // which is negative in front of the camera: (z + end) * scale.

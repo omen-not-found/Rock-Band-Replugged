@@ -463,6 +463,10 @@ struct GameProfile {
     // always sideways.
     std::vector<PicturePiece> (*tall_picture)(float width, float height) = nullptr;
     float (*shift_draw)(const ScreenDraw &) = nullptr;
+    // The game never lights what hide_draw, shift_draw and the pointer menus look
+    // for, so lit draws, the thousands of a 3D scene, are not shown to them
+    // (<prefix>_WATCH_LIT_DRAWS shows them all).
+    bool interface_is_unlit{};
     // The menu's fonts, as paths relative to the program's folder (a port
     // installs them there): text, and panel titles. Null: the system's.
     const char *ui_font = nullptr;

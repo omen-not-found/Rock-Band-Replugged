@@ -334,6 +334,7 @@ const GameProfile &game() {
         .touch_play = &::unplugged::touch_lanes(),
         .tall_picture = &::unplugged::tall_picture,
         .shift_draw = &::unplugged::shift_draw,
+        .interface_is_unlit = true,
         // The menu in the game's look: a geometric sans like its menus, and its
         // rock heading style for titles (both OFL, in assets/fonts).
         .ui_font = "fonts/Poppins-SemiBold.ttf",

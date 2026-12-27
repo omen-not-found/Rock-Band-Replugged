@@ -35,7 +35,7 @@ MAGIC = 0x31564B44
 def ge_variants():
     """(alpha test, kVariant) pairs; the bits are described in ge.frag."""
     pairs = []
-    for flags in (0, 1, 19, 21, 23, 9, 27, 29, 31):
+    for flags in (0, 1, 19, 21, 23, 9, 27, 29, 31, 23 | 1024):
         for function in (0, 3) if flags else (0,):
             for shading in range(4):  # fog, lit
                 value = flags | function << 5 | shading << 7

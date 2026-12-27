@@ -17,7 +17,7 @@ layout(constant_id = 0) const bool kAlphaTest = true;
 // The draw's switches, for pipelines made for one combination of them: every
 // branch on them below is then compiled out, which on a small GPU is most of
 // the shader. Bits 0..4: texture_params.x's flags, 5..6: texture function,
-// 7: fog, 8: lit (a specular colour), 9: alpha test 7 (else 6). Below 0 they
+// 7: fog, 8: lit (a specular colour), 9: alpha test 7 (else 6), 10: flag 32. Below 0 they
 // are read from the push constants. Set by fragment_variant() in
 // vulkan_renderer.cpp; tools/embed_deko3d_shaders.py lists the ones the
 // Switch build has.
@@ -26,7 +26,7 @@ layout(constant_id = 1) const int kVariant = -1;
 layout(push_constant) uniform Push {
     mat4 transform;
     vec4 viewport;
-    vec4 texture_params; // x: texture enabled (+2 clamp u, +4 clamp v, +8 quad rect, +16 clamp per mip level), y: texture function, z: alpha ref, w: alpha func
+    vec4 texture_params; // x: texture enabled (+2 clamp u, +4 clamp v, +8 quad rect, +16 clamp per mip level, +32 clamped axes per vertex), y: texture function, z: alpha ref, w: alpha func
     vec4 uv_transform;
     vec4 view_z;
 } push;
@@ -40,7 +40,7 @@ layout(set = 1, binding = 0) uniform Environment {
 
 void main() {
     vec4 color = frag_color;
-    int flags = kVariant < 0 ? int(push.texture_params.x + 0.5) : (kVariant & 31);
+    int flags = kVariant < 0 ? int(push.texture_params.x + 0.5) : ((kVariant & 31) | ((kVariant >> 5) & 32));
     if (flags != 0) {
         vec4 rect = frag_uv_rect;
         float read_level = textureQueryLod(guest_texture, frag_texcoord).x;
@@ -72,8 +72,14 @@ void main() {
                                     float(textureQueryLevels(guest_texture) - 1));
                 half_texel *= exp2(level);
             }
+            if ((flags & 32) != 0) {
+                // Each vertex says which axes are clamped: its range is the
+                // whole texture along those and without end along the others.
+                uv = clamp(uv, rect.xy + half_texel, rect.zw - half_texel);
+            } else {
             if ((flags & 2) != 0) uv.x = clamp(uv.x, half_texel.x, 1.0 - half_texel.x);
             if ((flags & 4) != 0) uv.y = clamp(uv.y, half_texel.y, 1.0 - half_texel.y);
+            }
         }
         // Read where the coordinate really is, which gives the right mip
         // level, and again only where it is held at an edge. Held, it does not
