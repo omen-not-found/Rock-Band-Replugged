@@ -557,8 +557,9 @@ struct GameProfile {
     // to leave it alone. Null: no track is replaced.
     std::filesystem::path (*atrac_external_audio)(const AtracTrackStart &track) = nullptr;
     // Told, on the emulation thread, each time the game decodes more of a
-    // track atrac_external_audio replaced: the file, and the sample the
-    // decode started at. A clock for anything that follows the song.
+    // track atrac_external_audio named a file for: the file, and the sample
+    // the decode started at. Also when that file cannot be read and the track
+    // itself plays. A clock for anything that follows the song.
     void (*atrac_external_audio_progress)(const std::filesystem::path &file, std::int64_t sample) = nullptr;
     // The game opened a file (OpenedFile); the hook may give its descriptor a
     // file filter (portablekit/hle_extension.hpp) to change what the game

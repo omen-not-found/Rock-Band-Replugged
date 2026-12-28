@@ -525,11 +525,13 @@ void apply_external_audio(psprecomp::GuestMemory &memory, AtracContext &context,
             std::cerr << "[atrac] track " << id << " cannot play " << context.external_file.string() << ": "
                       << external.error << std::endl;
     }
-    if (!external.audio) return;
-    const audio::DecodedAudio &samples = *external.audio;
     const auto start = static_cast<std::size_t>(std::max(context.position, 0));
+    // Also when the file cannot be read here (a build without avformat reads
+    // WAV only) and the track itself plays: whatever follows the song still does.
     if (const auto progress = game().atrac_external_audio_progress)
         progress(context.external_file, static_cast<std::int64_t>(start));
+    if (!external.audio) return;
+    const audio::DecodedAudio &samples = *external.audio;
     const std::uint32_t channels = context.output_channels == 1u ? 1u : 2u;
     std::uint8_t *destination = memory.raw_pointer(output, static_cast<std::size_t>(count) * 2u * channels);
     if (destination == nullptr) return;

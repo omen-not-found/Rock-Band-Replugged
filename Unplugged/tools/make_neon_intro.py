@@ -158,7 +158,7 @@ def glass(ms):
         f = rng.uniform(2600, 9500)
         ring = sum(np.sin(2 * np.pi * f * r * t + rng.uniform(0, 6)) for r in (1.0, 1.47, 2.09)) / 3
         put(k + at(dt * 1000), ring * np.exp(-t * rng.uniform(40, 120)) * rng.uniform(0.12, 0.45) * np.exp(-dt * 2.2))
-def tick(ms, amp=0.12):
+def tick(ms, amp=0.6):
     k = at(ms); L = at(3); t = np.arange(L) / SR
     put(k, np.diff(rng.standard_normal(L), prepend=0) * np.exp(-t * 1500) * amp)
 def hum(ms0, ms1, amp, fade=0.003):
@@ -173,8 +173,8 @@ glass(0)
 tcur = 0
 for name, ms in timeline[1:]:
     if name != 'dark' and tcur > 0: tick(tcur)
-    if name in ('r_on', 'r_flash', 'r_glow'): hum(tcur, tcur + ms, 0.05)
-    if name == 'r_rest': hum(tcur, tcur + 700, 0.04, fade=0.6)
+    if name in ('r_on', 'r_flash', 'r_glow'): hum(tcur, tcur + ms, 0.25)
+    if name == 'r_rest': hum(tcur, tcur + 700, 0.2, fade=0.6)
     tcur += ms
 s /= max(1e-6, np.abs(s).max()) / 0.85
 pcm = (np.clip(np.stack([s, s], 1), -1, 1) * 32767).astype('<i2')
